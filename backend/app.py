@@ -48,7 +48,7 @@ def register_user():
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-@app.route('/api/admin/pending-users', methods=['GET'])
+@app.route('/api/admin/pending-registrations', methods=['GET'])
 def get_pending_registrations():
     """Admin: Get all pending registrations"""
     token = request.headers.get('Authorization')
@@ -270,7 +270,12 @@ def get_all_users():
     users = User.query.all()
     return jsonify([user.to_dict() for user in users]), 200
 
+
+
+
 # ==================== RUN APP ====================
+
+
 
 if __name__ == '__main__':
     with app.app_context():
