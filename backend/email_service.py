@@ -1,114 +1,80 @@
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 import os
-import socket
+import requests
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
 
-MAIL_SERVER = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
-MAIL_PORT = int(os.getenv('MAIL_PORT', 465))  # Changed default to 465
-MAIL_USERNAME = os.getenv('MAIL_USERNAME')
-MAIL_PASSWORD = os.getenv('MAIL_PASSWORD')
-MAIL_FROM = os.getenv('MAIL_FROM', MAIL_USERNAME)
+SENDGRID_API_KEY = os.getenv('SENDGRID_API_KEY')
+MAIL_FROM = os.getenv('MAIL_FROM', 'vohrasaakshi27@gmail.com')
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
 
 def send_email(to_email, subject, html_content):
-    """Send email using SMTP with support for both port 587 (TLS) and 465 (SSL)"""
+    """Send email using SendGrid HTTP API"""
     print("\n" + "="*50)
-    print("📧 EMAIL DEBUG INFO:")
+    print("📧 EMAIL DEBUG INFO (SendGrid HTTP API):")
     print("="*50)
-    print(f"MAIL_SERVER: {MAIL_SERVER}")
-    print(f"MAIL_PORT: {MAIL_PORT}")
-    print(f"MAIL_USERNAME: {MAIL_USERNAME}")
-    print(f"MAIL_PASSWORD: {'SET' if MAIL_PASSWORD else 'NOT SET'} (length: {len(MAIL_PASSWORD) if MAIL_PASSWORD else 0})")
+    print(f"SENDGRID_API_KEY: {'SET' if SENDGRID_API_KEY else 'NOT SET'} (length: {len(SENDGRID_API_KEY) if SENDGRID_API_KEY else 0})")
     print(f"MAIL_FROM: {MAIL_FROM}")
     print(f"TO: {to_email}")
     print("="*50 + "\n")
     
-    if not MAIL_USERNAME:
-        print("❌ ERROR: MAIL_USERNAME is not set!")
+    if not SENDGRID_API_KEY:
+        print("❌ ERROR: SENDGRID_API_KEY is not set!")
+        print("Please add SENDGRID_API_KEY to your Railway environment variables")
         return False
     
-    if not MAIL_PASSWORD:
-        print("❌ ERROR: MAIL_PASSWORD is not set!")
-        return False
+    # SendGrid API endpoint
+    url = "https://api.sendgrid.com/v3/mail/send"
+    
+    # Request headers
+    headers = {
+        "Authorization": f"Bearer {SENDGRID_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    
+    # Request body
+    data = {
+        "personalizations": [
+            {
+                "to": [{"email": to_email}],
+                "subject": subject
+            }
+        ],
+        "from": {"email": MAIL_FROM},
+        "content": [
+            {
+                "type": "text/html",
+                "value": html_content
+            }
+        ]
+    }
     
     try:
-        msg = MIMEMultipart('alternative')
-        msg['From'] = MAIL_FROM
-        msg['To'] = to_email
-        msg['Subject'] = subject
+        print(f"📧 Sending email via SendGrid HTTP API...")
+        print(f"   API Endpoint: {url}")
+        print(f"   From: {MAIL_FROM}")
+        print(f"   To: {to_email}")
         
-        html_part = MIMEText(html_content, 'html')
-        msg.attach(html_part)
+        response = requests.post(url, json=data, headers=headers, timeout=30)
         
-        print(f"📧 Connecting to {MAIL_SERVER}:{MAIL_PORT}...")
+        print(f"   Response Status: {response.status_code}")
         
-        # Use SMTP_SSL for port 465, use SMTP with STARTTLS for port 587
-        if MAIL_PORT == 465:
-            # Port 465 uses SSL from the start
-            with smtplib.SMTP_SSL(MAIL_SERVER, MAIL_PORT, timeout=30) as server:
-                print(f"✅ Connected to SMTP server with SSL")
-                
-                print(f"📧 Logging in as {MAIL_USERNAME}...")
-                server.login(MAIL_USERNAME, MAIL_PASSWORD)
-                print(f"✅ Login successful")
-                
-                print(f"📧 Sending message...")
-                server.send_message(msg)
-                print(f"✅ Message sent")
+        if response.status_code == 202:
+            print(f"✅ Email accepted by SendGrid!")
+            print(f"   Message ID: {response.headers.get('X-Message-Id', 'N/A')}")
+            print(f"\n✅ EMAIL SENT SUCCESSFULLY to {to_email}\n")
+            return True
         else:
-            # Port 587 uses STARTTLS
-            with smtplib.SMTP(MAIL_SERVER, MAIL_PORT, timeout=30) as server:
-                print(f"✅ Connected to SMTP server")
-                
-                print(f"📧 Starting TLS...")
-                server.starttls()
-                print(f"✅ TLS started")
-                
-                print(f"📧 Logging in as {MAIL_USERNAME}...")
-                server.login(MAIL_USERNAME, MAIL_PASSWORD)
-                print(f"✅ Login successful")
-                
-                print(f"📧 Sending message...")
-                server.send_message(msg)
-                print(f"✅ Message sent")
-        
-        print(f"\n✅ EMAIL SENT SUCCESSFULLY to {to_email}\n")
-        return True
-        
-    except smtplib.SMTPAuthenticationError as e:
-        print(f"\n❌ SMTP AUTHENTICATION FAILED!")
-        print(f"Error: {e}")
-        print(f"This usually means:")
-        print(f"  1. Wrong username or password")
-        print(f"  2. Not using App Password (must be 16 chars)")
-        print(f"  3. 2-Step Verification not enabled\n")
-        return False
-        
-    except socket.gaierror as e:
-        print(f"\n❌ DNS RESOLUTION FAILED!")
-        print(f"Error: {e}")
-        print(f"Cannot resolve hostname: {MAIL_SERVER}")
-        print(f"Check your MAIL_SERVER setting")
-        print(f"Consider using port 465 instead of 587\n")
-        return False
-        
-    except socket.timeout as e:
-        print(f"\n❌ CONNECTION TIMEOUT!")
-        print(f"Error: {e}")
-        print(f"Cannot connect to {MAIL_SERVER}:{MAIL_PORT}")
-        print(f"The server might be blocking this port\n")
-        return False
-    
-    except ConnectionRefusedError as e:
-        print(f"\n❌ CONNECTION REFUSED!")
-        print(f"Error: {e}")
-        print(f"The server refused connection to {MAIL_SERVER}:{MAIL_PORT}")
-        print(f"Try switching to port 465 (SSL) or 587 (TLS)\n")
+            print(f"❌ SendGrid API Error!")
+            print(f"   Status Code: {response.status_code}")
+            print(f"   Response: {response.text}")
+            return False
+            
+    except requests.exceptions.RequestException as e:
+        print(f"\n❌ HTTP REQUEST FAILED!")
+        print(f"Error Type: {type(e).__name__}")
+        print(f"Error Message: {e}")
         return False
         
     except Exception as e:
@@ -182,7 +148,6 @@ def send_credentials_email(to_email, registration_number, password):
     
     result = send_email(to_email, subject, html_content)
     
-    # Log the result
     if result:
         print(f"✅ Credentials email sent successfully to {to_email}")
     else:
@@ -227,7 +192,3 @@ def send_registration_confirmation(to_email, name, registration_number):
     """
     
     return send_email(to_email, subject, html_content)
-
-
-
-
